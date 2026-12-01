@@ -1,0 +1,57 @@
+# Big Data II · Mini-project: streaming pipeline + LLM agent
+# Start:  docker compose up -d --build        Stop:  docker compose down
+services:
+
+  kafka:                                   # 1 Kafka broker, KRaft mode
+    image: apache/kafka:4.0.0
+    hostname: kafka
+    container_name: kafka
+    ports: ["9094:9094"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+
+  spark:                                   # Spark 3.5 (Structured Streaming), local mode
+    image: spark:3.5.3-scala2.12-java17-python3-ubuntu
+    container_name: spark
+    user: root
+    command: ["tail", "-f", "/dev/null"]
+    ports: ["4040:4040"]
+    volumes:
+      - ./work:/opt/work:z
+      - ivy-cache:/root/.ivy2
+    depends_on: [kafka]
+
+  ollama:                                  # local LLM server (Qwen)
+    image: ollama/ollama:latest
+    container_name: ollama
+    volumes:
+      - ollama-models:/root/.ollama
+
+  python:                                  # simulator, agents and tests
+    build: ./python
+    container_name: python-tools
+    working_dir: /work
+    command: ["tail", "-f", "/dev/null"]
+    environment:
+      BOOTSTRAP: kafka:9092
+      OLLAMA_URL: http://ollama:11434
+      LLM_MODEL: qwen2.5:3b
+    volumes:
+      - ./work:/work:z
+    depends_on: [kafka, ollama]
+
+volumes:
+  ivy-cache:
+  ollama-models:

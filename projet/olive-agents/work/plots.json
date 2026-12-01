@@ -1,0 +1,8 @@
+[
+  {"plot_id": "P1", "variety": "Chemlali", "area_ha": 2.5, "moisture_min": 20, "moisture_max": 35, "valve": "V1"},
+  {"plot_id": "P2", "variety": "Chemlali", "area_ha": 3.0, "moisture_min": 20, "moisture_max": 35, "valve": "V2"},
+  {"plot_id": "P3", "variety": "Chetoui",  "area_ha": 1.8, "moisture_min": 22, "moisture_max": 38, "valve": "V3"},
+  {"plot_id": "P4", "variety": "Chetoui",  "area_ha": 2.2, "moisture_min": 22, "moisture_max": 38, "valve": "V4"},
+  {"plot_id": "P5", "variety": "Chemlali", "area_ha": 4.0, "moisture_min": 20, "moisture_max": 35, "valve": "V5"},
+  {"plot_id": "P6", "variety": "Oueslati", "area_ha": 1.5, "moisture_min": 18, "moisture_max": 32, "valve": "V6"}
+]
