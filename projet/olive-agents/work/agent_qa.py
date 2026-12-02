@@ -24,14 +24,31 @@ def daily_moisture(plot_id: str) -> str:
     """Average and minimum soil moisture (%) of one plot, for each day of the archive."""
     df = load()
     d = df[df["plot_id"] == plot_id].groupby("day")["soil_moisture"].agg(["mean", "min"]).round(1)
-    return d.to_string() if len(d) else f"no data for {plot_id}"
+    if not len(d):
+        return f"no data for {plot_id}"
+    return "\n".join(f"{day}: average {r['mean']} %, lowest reading {r['min']} %" for day, r in d.iterrows())
 
 
 # Part C: add at least one tool of your choice, for example driest_plots(day):
 #         the plots of one day sorted from the driest to the wettest.
-# your tool here
+@tool
+def driest_plots(day: str) -> str:
+    """The plots of one day (format YYYY-MM-DD) sorted from the driest to the wettest,
+    with their average soil moisture (%) over that day."""
+    df = load()
+    d = df[df["day"] == day].groupby("plot_id")["soil_moisture"].mean().round(1).sort_values()
+    if not len(d):
+        return f"no data for {day}"
+    return "\n".join(f"{plot}: {value} %" for plot, value in d.items())
 
-TOOLS = [daily_moisture]          # Part C: add your tool(s) here
+
+@tool
+def available_days() -> str:
+    """The days that exist in the archive (format YYYY-MM-DD). Use it when the day is not given."""
+    return ", ".join(sorted(load()["day"].unique()))
+
+
+TOOLS = [daily_moisture, driest_plots, available_days]          # Part C: tools given to the agent
 PROMPT = ("You answer the questions of an olive farmer about the soil moisture of his plots (P1 to P6). "
           "Always use the tools to get the numbers; never invent a number. Answer in 1 to 3 short sentences.")
 
