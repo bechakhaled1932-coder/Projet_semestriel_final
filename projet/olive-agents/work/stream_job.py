@@ -39,15 +39,20 @@ archive = (readings.withColumn("day", F.to_date("ts"))
            .start())
 
 # 2. Plot status every 10 minutes ----------------------------------------------------
-# TODO 1: with a watermark of 10 minutes on "ts", group the readings by
-#         10-minute window and plot_id, and compute:
-#           avg_moisture (rounded to 1 decimal), min_moisture, n_readings
-raise NotImplementedError("TODO 1: write your code here")
+# TODO 1: watermark of 10 minutes, window of 10 minutes + plot_id
+status = (readings
+          .withWatermark("ts", "10 minutes")
+          .groupBy(F.window("ts", "10 minutes"), "plot_id")
+          .agg(F.round(F.avg("soil_moisture"), 1).alias("avg_moisture"),
+               F.min("soil_moisture").alias("min_moisture"),
+               F.count("*").alias("n_readings")))
 
-# TODO 2: Kafka needs two string columns: "key" (the plot_id) and "value" (a JSON text with
-#         window_start, plot_id, avg_moisture, min_moisture, n_readings).
-#         Hint: F.to_json(F.struct(...)) and F.col("window.start").cast("string")
-raise NotImplementedError("TODO 2: write your code here")
+# TODO 2: Kafka columns "key" and "value"
+to_kafka = status.select(
+    F.col("plot_id").alias("key"),
+    F.to_json(F.struct(
+        F.col("window.start").cast("string").alias("window_start"),
+        "plot_id", "avg_moisture", "min_moisture", "n_readings")).alias("value"))
 
 query = (to_kafka.writeStream.format("kafka")
          .option("kafka.bootstrap.servers", BOOTSTRAP)

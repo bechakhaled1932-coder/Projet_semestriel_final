@@ -22,6 +22,13 @@ def classify(status: dict) -> str:
 
     status = {"plot_id": "P3", "avg_moisture": 17.4, "min_moisture": 15.9, "n_readings": 4, ...}
     """
-    # TODO 3: a sensor that sends a value <= 1 % is broken ('sensor_fault');
-    #         otherwise compare avg_moisture with the moisture_min / moisture_max of the plot.
-    raise NotImplementedError("TODO 3: write your code here")
+    plot = PLOTS.get(status["plot_id"])
+    if plot is None:
+        raise ValueError(f"unknown plot {status['plot_id']}")
+    if status["min_moisture"] <= 1:                      # a sensor sends ~0 %: it is broken
+        return "sensor_fault"
+    if status["avg_moisture"] < plot["moisture_min"]:
+        return "dry"
+    if status["avg_moisture"] > plot["moisture_max"]:
+        return "wet"
+    return "ok"

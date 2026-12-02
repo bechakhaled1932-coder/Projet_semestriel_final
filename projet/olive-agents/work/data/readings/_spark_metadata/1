@@ -1,0 +1,4 @@
+v1
+{"path":"file:///opt/work/data/readings/day=2026-07-01/part-00000-c163c75a-c285-4c9f-887e-109cacd5fb21.c000.snappy.parquet","size":2188,"isDir":false,"modificationTime":1796205453153,"blockReplication":1,"blockSize":33554432,"action":"add"}
+{"path":"file:///opt/work/data/readings/day=2026-07-01/part-00001-ce8c9ea4-345e-4e12-96f8-1be3a32733f3.c000.snappy.parquet","size":2086,"isDir":false,"modificationTime":1796205453153,"blockReplication":1,"blockSize":33554432,"action":"add"}
+{"path":"file:///opt/work/data/readings/day=2026-07-01/part-00002-58f688dd-e5d2-4521-99e1-7c3931b1e97e.c000.snappy.parquet","size":2189,"isDir":false,"modificationTime":1796205453153,"blockReplication":1,"blockSize":33554432,"action":"add"}

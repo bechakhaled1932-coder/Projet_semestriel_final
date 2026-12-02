@@ -25,8 +25,11 @@ BOOTSTRAP = os.environ.get("BOOTSTRAP", "kafka:9092")
 def get_plot_info(plot_id: str) -> str:
     """Return what we know about a plot: olive variety, area in hectares,
     normal moisture range (moisture_min, moisture_max in %) and its irrigation valve."""
-    # TODO 4: return the information of the plot (semantic layer) as a JSON string
-    raise NotImplementedError("TODO 4: write your code here")
+    # TODO 4 : l'outil lit la couche sémantique (plots.json via semantic.plot_info)
+    # et renvoie le résultat en texte JSON. L'agent ne devine donc pas la plage
+    # normale d'un plot : il la lit. La docstring ci-dessus est ce que Qwen lit
+    # pour savoir à quoi sert l'outil.
+    return json.dumps(plot_info(plot_id))
 
 
 @tool
@@ -38,17 +41,29 @@ def get_rain_forecast(plot_id: str) -> str:
 # ---------------------------------------------------------------- answer format
 class PlotReport(BaseModel):
     plot_id: str = Field(description="the plot, e.g. P3")
-    level: Literal["info", "warning", "alert"] = Field(description="alert for dry or sensor_fault, info for ok")
+    level: Literal["info", "warning", "alert"] = Field(description="alert for dry or sensor_fault, warning for wet, info for ok")
     message: str = Field(description="1 or 2 simple sentences for the farmer, with the numbers")
-    recommendation: str = Field(description="one action for the farmer, e.g. irrigate P3, check sensor S18, no action")
+    recommendation: str = Field(description="ONE action for the farmer that matches the state: irrigate the plot if dry, wait if wet, check the sensors of the plot if sensor_fault, no action if ok")
 
 
-# TODO 5: write the instructions of the agent. They must say:
-#   - its role (irrigation assistant of an olive farm) and who reads it (the farmer)
-#   - always call get_plot_info before answering
-#   - explain with the numbers, in simple words, and recommend ONE action
-#   - it never opens or closes a valve: the farmer decides
-raise NotImplementedError("TODO 5: write your code here")
+# TODO 5 : les instructions (prompt système) de l'agent. Elles contiennent :
+#   - son rôle et son lecteur : assistant d'irrigation, lu par un agriculteur non technicien
+#   - l'ordre d'appeler get_plot_info d'abord (règle 1)
+#   - l'état est donné par la règle Python : le LLM ne le change pas (règle 2)
+#   - expliquer avec les chiffres (règle 3)
+#   - UNE seule action, adaptée à l'état, sans citer d'autre plot ni capteur (règle 4)
+#   - jamais d'action sur une vanne (règle 5)
+SYSTEM_PROMPT = """You are the irrigation assistant of an olive farm. Your report is read by the farmer,
+who is not a technician: use simple words and short sentences.
+
+Rules:
+1. ALWAYS call get_plot_info for the plot before answering, to know its variety and its normal moisture range.
+2. The state (ok, dry, wet or sensor_fault) is given in the question: it was decided by a rule. Do not change it.
+3. Explain the situation with the numbers (average, minimum, normal range) in 1 or 2 sentences.
+4. Recommend exactly ONE action that matches the state: dry -> irrigate the plot; wet -> wait, do not irrigate; sensor_fault -> check the sensors of the plot; ok -> no action. Never mention a plot or a sensor other than the one in the question.
+5. You never open or close a valve: you only advise, the farmer decides.
+6. Level: alert for dry or sensor_fault, warning for wet, info for ok.
+7. Give your final answer by calling the PlotReport tool, never with plain text."""
 
 
 def build_agent(model=None):
@@ -59,13 +74,39 @@ def build_agent(model=None):
                         system_prompt=SYSTEM_PROMPT, response_format=ToolStrategy(PlotReport))
 
 
+# Le niveau est décidé par l'état (règle Python), pas par le LLM : un modèle de 3B
+# se trompe parfois de niveau (ex. "warning" pour un plot sec).
+LEVELS = {"dry": "alert", "sensor_fault": "alert", "wet": "warning", "ok": "info"}
+
+
 def analyse(agent, status: dict) -> dict:
     """Ask the agent about one plot status. Returns the report as a dict."""
-    state = classify(status)
-    # TODO 6: write the question for the agent (plot, window, average and minimum moisture,
-    #         number of readings, and the state given by the rule), call the agent,
-    #         and get its PlotReport from result["structured_response"].
-    raise NotImplementedError("TODO 6: write your code here")
+    state = classify(status)                       # l'état vient de la règle Python
+
+    # TODO 6 (partie 1) : la question envoyée à l'agent. Elle contient le plot, la fenêtre,
+    # les chiffres de Spark et l'état décidé par la règle. Elle doit contenir
+    # "Plot P3" et "rules: dry" : le faux LLM des tests les cherche avec une regex.
+    question = (f"Plot {status['plot_id']}, window starting {status['window_start']}: "
+                f"average moisture {status['avg_moisture']} %, minimum moisture {status['min_moisture']} %, "
+                f"{status['n_readings']} readings. State given by the rules: {state}. "
+                f"Write the report for the farmer.")
+    reminder = " IMPORTANT: give your final answer by calling the PlotReport tool, not with plain text."
+
+    # TODO 6 (partie 2) : envoyer la question et lire la réponse. La réponse structurée
+    # (PlotReport : plot, level, message, recommendation) est dans result["structured_response"].
+    # Si Qwen oublie l'outil PlotReport, la valeur est None : on redemande jusqu'à 3 fois,
+    # avec un rappel de plus à chaque essai (température 0 : sans changer la question,
+    # la réponse serait identique).
+    report = None
+    for attempt in range(3):
+        result = agent.invoke({"messages": [{"role": "user", "content": question + reminder * attempt}]})
+        if result.get("structured_response") is not None:
+            report = result["structured_response"].model_dump()
+            break
+    if report is None:
+        raise ValueError("the model did not return a PlotReport")
+
+    report["level"] = LEVELS[state]                # le niveau suit la règle
     report.update(state=state, window_start=status["window_start"])
     return report
 
